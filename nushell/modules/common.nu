@@ -2,8 +2,6 @@
 #                                  common.nu                                   #
 # ---------------------------------------------------------------------------- #
 
-use ../completions/sr-completions.nu 'nu-complete srr'
-
 export def e [path?: path] {
     match $path {
         null => (^$env.EDITOR)
@@ -63,7 +61,6 @@ export def t [...args] {
 }
 
 # Run sr against the hosted Subroutine Lite server, exchanging Nushell values as JSON
-@complete 'nu-complete srr'
 export def --wrapped srr [...args] {
     let input = $in
     let server = [--server https://lite-api.subroutineapp.com]
