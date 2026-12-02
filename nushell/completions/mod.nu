@@ -5,6 +5,7 @@ export use less-completions.nu *
 export use lstr-completions.nu *
 export use make-completions.nu *
 export use rg-completions.nu *
+export use sr-completions.nu *
 export use ssh-completions.nu *
 export use tar-completions.nu *
 export use vscode-completions.nu *

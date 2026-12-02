@@ -7,6 +7,27 @@
 // custom settings, run `zed: open default settings` from the
 // command palette (cmd-shift-p / ctrl-shift-p)
 {
+  "ssh_connections": [
+    {
+      "host": "fermi",
+      "args": [],
+      "projects": [
+        {
+          "paths": [
+            "/home/felixb/Projects/dotfiles"
+          ]
+        }
+      ]
+    }
+  ],
+  "agent_servers": {
+    "hey": {
+      "type": "custom",
+      "command": "/Users/felixb/.local/bin/hey-acp",
+      "args": [],
+      "env": {}
+    }
+  },
   "context_server_timeout": 10,
   "telemetry": {
     "diagnostics": true,

@@ -20,4 +20,29 @@ export def `eject installers` [] {
 }
 
 
+# Keep the Mac awake in a background job (until `unawake`), or for a duration, e.g. `awake 2hr`
+export def awake [duration?: duration] {
+    if $nu.os-info.name != "macos" {
+        error make -u { msg: "awake only supported on macOS" }
+    }
+    if (job list | where description == "awake" | is-not-empty) {
+        print "awake is already running"
+        return
+    }
+    let args = if $duration == null { [] } else { [-t ($duration / 1sec | into int)] }
+    let id = job spawn --description "awake" { ^caffeinate -dimsu ...$args }
+    print $"Keeping the Mac awake \(job ($id)\). Stop with `unawake`."
+}
+
+# Stop the background `awake` job and let the Mac sleep
+export def unawake [] {
+    let jobs = job list | where description == "awake"
+    if ($jobs | is-empty) {
+        print "awake is not running"
+        return
+    }
+    $jobs | each { job kill $in.id } | ignore
+    print "Stopped awake; the Mac can sleep again."
+}
+
 alias `update metal` = xcodebuild -downloadComponent MetalToolChain

@@ -40,6 +40,7 @@ mode = "vi"
 allow_all = true
 
 [mcp_servers.nu]
+deferred = true
 command = "nu"
 args = ["--mcp"]
 
@@ -127,3 +128,28 @@ deferred = true
 command = "agency"
 args = ["mcp", "workiq"]
 deferred = true
+
+# ---- turing (macOS) ----
+
+[mcp_servers.android-studio]
+deferred = true
+command = "/Users/felixb/Projects/Android-Studio-MCP-Claude-Code/.venv/bin/python"
+args = ["-m", "android_studio_mcp"]
+env = { ASMCP_WORKSPACE_ROOTS = "/Users/felixb/Projects" }
+
+[mcp_servers.rea]
+deferred = true
+command = "/opt/homebrew/opt/node/bin/npx"
+args = ["-y", "rea-agents@latest", "mcp"]
+env = { PATH = "/opt/homebrew/opt/node/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", GHIDRA_INSTALL_DIR = "/opt/homebrew/opt/ghidra/libexec", JAVA_HOME = "/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home" }
+
+[mcp_servers.macos]
+deferred = true
+command = "/Users/felixb/.local/bin/uvx"
+args = ["macos-mcp", "serve"]
+
+# Where fermi's agents may work on this machine. Any other directory asks
+# first; "Always" adds it to `allow`. `exclude` wins, even inside `allow`.
+[machines.turing]
+allow = ["~/Projects/hey", "~/Documents/roman-republic", "~", "/System/Volumes/Data/home/felixb/.cache/hey/logs", "/private/tmp", "/dev"]
+exclude = ["~/.ssh", "~/.gnupg"]

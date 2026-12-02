@@ -1,9 +1,10 @@
 use std/clip
 
 alias c = clear
-alias r = nu ./run.nu
-alias b = nu ./build.nu
-alias d = nu ./deploy.nu
+alias r = nu run.nu
+alias b = nu build.nu
+alias d = nu deploy.nu
+alias i = nu install.nu
 alias du = dust
 alias vim = nvim
 alias iperf = iperf3

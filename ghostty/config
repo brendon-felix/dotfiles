@@ -4,8 +4,8 @@ window-inherit-working-directory = true
 theme = One Half Dark
 font-size = 14
 font-family = FiraCode Nerd Font
-window-padding-x = 12
-window-padding-y = 12
+window-padding-x = 10
+window-padding-y = 10
 macos-titlebar-style = hidden
 window-height = 30
 window-width = 120
@@ -20,3 +20,5 @@ keybind = global:ctrl+backquote=toggle_quick_terminal
 quick-terminal-position = right
 quick-terminal-size = 35%
 macos-icon = glass
+link-previews = true
+link-url = true
