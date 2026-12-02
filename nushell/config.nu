@@ -15,6 +15,9 @@ source (
     }
 )
 
+const RAS_CONFIG = '~/RAS/dotfiles/nushell/init.nu'
+source (if ($RAS_CONFIG | path exists) { $RAS_CONFIG } else { null })
+
 source (if $nu.os-info.name == macos { 'macos.nu' })
 source (if $nu.os-info.name == windows { 'windows.nu' })
 source (if (sys host | get hostname) in [dirac kepler] { 'hp.nu' } else { null })
