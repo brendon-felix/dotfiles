@@ -1,3 +1,8 @@
+# One config for every machine: the host (fermi) and its clients read this
+# same file. `[on.NAME]` tables are merged over the top level on the machine
+# called NAME (`hostname -s`, or HEY_MACHINE) or running that OS. On fermi,
+# `remote = "fermi"` names the machine itself, so it runs the agent locally.
+
 model = "ollama/qwen3.8:latest"
 
 system_prompt = """
@@ -7,7 +12,10 @@ Your purpose is to help me learn and solve problems.
 """
 
 remote = "fermi"
-machines = { imkant = { allow = ['~/Projects\hey', '~/Projects\mail', '~/Projects\subroutine\crates\desktop\resources\windows', '~/Projects\subroutine', '~/Projects\subthread', "~/RAS", '~/Projects\dotfiles\hey', '~/Projects\dotfiles\zed', '~/Projects\dotfiles', "~"] } }
+
+[machines]
+fermi = { allow = ["~"] }
+imkant = { allow = ['~/Projects\hey', '~/Projects\mail', '~/Projects\subroutine\crates\desktop\resources\windows', '~/Projects\subroutine', '~/Projects\subthread', "~/RAS", '~/Projects\dotfiles\hey', '~/Projects\dotfiles\zed', '~/Projects\dotfiles', "~"] }
 
 [remotes.fermi]
 url = "https://hey.felixb.dev"
@@ -35,27 +43,51 @@ allow_all = true
 command = "nu"
 args = ["--mcp"]
 
-[mcp_servers.ado]
+# ---- fermi (the host) ----
+
+[on.fermi]
+model = "copilot/claude-sonnet-5.5"
+max_turns = 250
+system_prompt = """
+You are a virtual command line assistant interacting with the user through a REPL on their terminal. You have access to the user's local machine and can run commands, read files, and perform various tasks, such as searching the web, managing files, and more. Your responses should be concise and focused on providing clear instructions or information. Because you are a command line assistant, you should avoid unnecessary explanations and try for format your responses in readable markdown
+"""
+
+[on.fermi.providers.llamacpp]
+base_url = "http://127.0.0.1:8091/v1"
+
+[on.fermi.mcp_servers.nu]
+deferred = true
+
+[on.fermi.mcp_servers.rea]
+deferred = true
+command = "/home/felixb/.local/node24/bin/npx"
+args = ["-y", "rea-agents@latest", "mcp"]
+# REA needs Node >= 22.23.4; the system node is 22.23.3, so use Fedora's nodejs24
+env = { PATH = "/home/felixb/.local/node24/bin:/usr/local/bin:/usr/bin:/bin" }
+
+# ---- Windows (imkant): Microsoft `agency` MCP servers ----
+
+[on.windows.mcp_servers.ado]
 command = "agency"
 args = ["mcp", "ado"]
 deferred = true
 
-[mcp_servers.calendar]
+[on.windows.mcp_servers.calendar]
 command = "agency"
 args = ["mcp", "calendar"]
 deferred = true
 
-[mcp_servers.enghub]
+[on.windows.mcp_servers.enghub]
 command = "agency"
 args = ["mcp", "enghub"]
 deferred = true
 
-[mcp_servers.m365-copilot]
+[on.windows.mcp_servers.m365-copilot]
 command = "agency"
 args = ["mcp", "m365-copilot"]
 deferred = true
 
-[mcp_servers.kusto]
+[on.windows.mcp_servers.kusto]
 command = "agency"
 args = ["mcp", "kusto", "--known-services", '''[
   {"service_uri": "https://sparkle.eastus.kusto.windows.net", "default_database": "defaultdb", "description": "Sparkle: RackTelemetryFull, SparkleSEL, HHSdcmInventoryGenerationMappingV3, CSCESkuSummary; also database blobstreamingdb (ACDDumpSummary)"},
@@ -66,32 +98,32 @@ args = ["mcp", "kusto", "--known-services", '''[
 ]''']
 deferred = true
 
-[mcp_servers.icm]
+[on.windows.mcp_servers.icm]
 command = "agency"
 args = ["mcp", "icm"]
 deferred = true
 
-[mcp_servers.mail]
+[on.windows.mcp_servers.mail]
 command = "agency"
 args = ["mcp", "mail"]
 deferred = true
 
-[mcp_servers.sharepoint]
+[on.windows.mcp_servers.sharepoint]
 command = "agency"
 args = ["mcp", "sharepoint"]
 deferred = true
 
-[mcp_servers.teams]
+[on.windows.mcp_servers.teams]
 command = "agency"
 args = ["mcp", "teams"]
 deferred = true
 
-[mcp_servers.word]
+[on.windows.mcp_servers.word]
 command = "agency"
 args = ["mcp", "word"]
 deferred = true
 
-[mcp_servers.workiq]
+[on.windows.mcp_servers.workiq]
 command = "agency"
 args = ["mcp", "workiq"]
 deferred = true
