@@ -7,6 +7,7 @@ Your purpose is to help me learn and solve problems.
 """
 
 remote = "fermi"
+machines = { imkant = { allow = ['~/Projects\hey', '~/Projects\mail', '~/Projects\subroutine\crates\desktop\resources\windows', '~/Projects\subroutine', '~/Projects\subthread', "~/RAS", '~/Projects\dotfiles\hey', '~/Projects\dotfiles\zed', '~/Projects\dotfiles', "~"] } }
 
 [remotes.fermi]
 url = "https://hey.felixb.dev"
@@ -22,6 +23,7 @@ base_url = "https://ollama.felixb.dev/v1"
 
 [display]
 wrap_width = 100
+theme = "gruvbox-dark"
 
 [editor]
 mode = "vi"
@@ -32,3 +34,64 @@ allow_all = true
 [mcp_servers.nu]
 command = "nu"
 args = ["--mcp"]
+
+[mcp_servers.ado]
+command = "agency"
+args = ["mcp", "ado"]
+deferred = true
+
+[mcp_servers.calendar]
+command = "agency"
+args = ["mcp", "calendar"]
+deferred = true
+
+[mcp_servers.enghub]
+command = "agency"
+args = ["mcp", "enghub"]
+deferred = true
+
+[mcp_servers.m365-copilot]
+command = "agency"
+args = ["mcp", "m365-copilot"]
+deferred = true
+
+[mcp_servers.kusto]
+command = "agency"
+args = ["mcp", "kusto", "--known-services", '''[
+  {"service_uri": "https://sparkle.eastus.kusto.windows.net", "default_database": "defaultdb", "description": "Sparkle: RackTelemetryFull, SparkleSEL, HHSdcmInventoryGenerationMappingV3, CSCESkuSummary; also database blobstreamingdb (ACDDumpSummary)"},
+  {"service_uri": "https://sparklefollower.centralus.kusto.windows.net", "default_database": "AzureDCMDb", "description": "Sparkle follower of AzureDCM: ResourceSnapshotV1"},
+  {"service_uri": "https://azuredcm.kusto.windows.net", "default_database": "AzureDCMDb", "description": "AzureDCM: ResourceSnapshotV1, ResourceSnapshotHistoryV1, ResourceStateTransitionV1, RhwDeviceInventoryV2, dcmInventoryGenerationMappingV3"},
+  {"service_uri": "https://hqse.kusto.windows.net", "default_database": "hqsedb", "description": "HQSE: CsiNodeInventory"},
+  {"service_uri": "https://datagalaxy.westus3.kusto.windows.net", "default_database": "COIDG", "description": "DataGalaxy: TicketsSnapshot (repair tickets)"}
+]''']
+deferred = true
+
+[mcp_servers.icm]
+command = "agency"
+args = ["mcp", "icm"]
+deferred = true
+
+[mcp_servers.mail]
+command = "agency"
+args = ["mcp", "mail"]
+deferred = true
+
+[mcp_servers.sharepoint]
+command = "agency"
+args = ["mcp", "sharepoint"]
+deferred = true
+
+[mcp_servers.teams]
+command = "agency"
+args = ["mcp", "teams"]
+deferred = true
+
+[mcp_servers.word]
+command = "agency"
+args = ["mcp", "word"]
+deferred = true
+
+[mcp_servers.workiq]
+command = "agency"
+args = ["mcp", "workiq"]
+deferred = true
