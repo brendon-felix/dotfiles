@@ -161,6 +161,57 @@ for symlink in $symlinks {
     print ""
 }
 
+# Scheduled tasks: startup.nu at boot, and run-hooks.nu on fixed intervals.
+# S4U logon type runs without a stored password and without a console window.
+def register-task [
+    name: string
+    script: path
+    ...args: string
+    --at-startup
+    --every: duration
+] {
+    let nu_exe = $nu.current-exe
+    let arguments = [$script ...$args] | each { $'"($in)"' } | str join ' '
+    let trigger = if $at_startup {
+        'New-ScheduledTaskTrigger -AtStartup'
+    } else {
+        let minutes = ($every / 1min | into int)
+        $"New-ScheduledTaskTrigger -Once -At \(Get-Date\) -RepetitionInterval \(New-TimeSpan -Minutes ($minutes)\)"
+    }
+    let user = $env.USERNAME
+    let command = [
+        $"$action = New-ScheduledTaskAction -Execute '($nu_exe)' -Argument '($arguments)'"
+        $"$trigger = ($trigger)"
+        $"$principal = New-ScheduledTaskPrincipal -UserId '($user)' -LogonType S4U -RunLevel Limited"
+        "$settings = New-ScheduledTaskSettingsSet -Hidden -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2)"
+        $"Register-ScheduledTask -TaskName '($name)' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null"
+    ] | str join '; '
+    powershell -NoProfile -Command $command
+    if $env.LAST_EXIT_CODE != 0 { error make -u {msg: $"failed to register task ($name)"} }
+}
+
+let hooks_dir = ('~/Projects/dotfiles/nushell' | path expand)
+let scheduled_tasks = [
+    [name schedule interval];
+    [DotfilesHooksStartup  startup     null]
+    [DotfilesHooks1min     every-1min  1min]
+    [DotfilesHooks10min    every-10min 10min]
+    [DotfilesHooks1hr      every-1hr   1hr]
+    [DotfilesHooks12hr     every-12hr  12hr]
+    [DotfilesHooks1wk      every-1wk   1wk]
+]
+for task in $scheduled_tasks {
+    print $"Registering scheduled task: ($task.name)"
+    try {
+        if $task.interval == null {
+            register-task $task.name ($hooks_dir | path join startup.nu) --at-startup
+        } else {
+            register-task $task.name ($hooks_dir | path join run-hooks.nu) $task.schedule --every $task.interval
+        }
+    } catch {|e| print -e $"Could not register task: ($e.msg)" }
+    print ""
+}
+
 if (which clang | is-empty) {
     print -e "clang is not accessible!"
     if not ('C:\Program Files\LLVM\bin' | path exists) {
