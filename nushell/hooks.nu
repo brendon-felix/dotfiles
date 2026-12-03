@@ -14,6 +14,17 @@ def ensure-obsidian-sync []: nothing -> nothing {
     }
 }
 
+# Repo this file lives in (the dotfiles checkout the scheduler runs from).
+const DOTFILES = path self ..
+
+# Fast-forward-only pull: never merges or rewrites, and leaves local edits alone.
+def pull-ff [repo: path]: nothing -> nothing {
+    let result = ^git -C $repo pull --ff-only | complete
+    if $result.exit_code != 0 {
+        error make -u {msg: $"git pull failed in ($repo): ($result.stderr | str trim)"}
+    }
+}
+
 # Runs once when the OS starts.
 export def startup []: nothing -> list<closure> {
     [
@@ -32,7 +43,9 @@ export def every-10min []: nothing -> list<closure> {
 }
 
 export def every-1hr []: nothing -> list<closure> {
-    []
+    [
+        { pull-ff $DOTFILES }
+    ]
 }
 
 export def every-12hr []: nothing -> list<closure> {
