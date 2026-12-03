@@ -19,6 +19,7 @@ const CONFIGS = [
     [ private       ~/Vault/nushell/private.nu                          ]
     [ keys          ~/Vault/keys.toml                                   ]
     [ helpers       ~/Projects/dotfiles/nushell/helpers.nu              ]
+    [ hooks         ~/Projects/dotfiles/nushell/hooks.nu                ]
     [ common        ~/Projects/dotfiles/nushell/modules/common.nu       ]
     [ aliases       ~/Projects/dotfiles/nushell/aliases.nu              ]
     [ banner        ~/Projects/dotfiles/nushell/modules/banner.nu       ]
