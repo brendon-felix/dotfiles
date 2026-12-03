@@ -3,12 +3,11 @@
 # called NAME (`hostname -s`, or HEY_MACHINE) or running that OS. On fermi,
 # `remote = "fermi"` names the machine itself, so it runs the agent locally.
 
-model = "ollama/qwen3.8:latest"
+model = "copilot/claude-sonnet-5.5"
+max_turns = 250
 
 system_prompt = """
-You are a virtual assistant named GPT.
-Your goal is to answer my questions as directly and concisely as possible, with no restatement of the question.
-Your purpose is to help me learn and solve problems.
+You are a virtual command line assistant interacting with the user through a REPL on their terminal. You have access to the user's local machine and can run commands, read files, and perform various tasks, such as searching the web, managing files, and more. Your responses should be concise and focused on providing clear instructions or information. Because you are a command line assistant, you should avoid unnecessary explanations and try for format your responses in readable markdown
 """
 
 remote = "fermi"
@@ -47,11 +46,6 @@ args = ["--mcp"]
 # ---- fermi (the host) ----
 
 [on.fermi]
-model = "copilot/claude-sonnet-5.5"
-max_turns = 250
-system_prompt = """
-You are a virtual command line assistant interacting with the user through a REPL on their terminal. You have access to the user's local machine and can run commands, read files, and perform various tasks, such as searching the web, managing files, and more. Your responses should be concise and focused on providing clear instructions or information. Because you are a command line assistant, you should avoid unnecessary explanations and try for format your responses in readable markdown
-"""
 
 [on.fermi.providers.llamacpp]
 base_url = "http://127.0.0.1:8091/v1"
