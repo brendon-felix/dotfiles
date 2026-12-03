@@ -131,19 +131,19 @@ deferred = true
 
 # ---- turing (macOS) ----
 
-[mcp_servers.android-studio]
+[on.turing.mcp_servers.android-studio]
 deferred = true
 command = "/Users/felixb/Projects/Android-Studio-MCP-Claude-Code/.venv/bin/python"
 args = ["-m", "android_studio_mcp"]
 env = { ASMCP_WORKSPACE_ROOTS = "/Users/felixb/Projects" }
 
-[mcp_servers.rea]
+[on.turing.mcp_servers.rea]
 deferred = true
 command = "/opt/homebrew/opt/node/bin/npx"
 args = ["-y", "rea-agents@latest", "mcp"]
 env = { PATH = "/opt/homebrew/opt/node/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", GHIDRA_INSTALL_DIR = "/opt/homebrew/opt/ghidra/libexec", JAVA_HOME = "/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home" }
 
-[mcp_servers.macos]
+[on.turing.mcp_servers.macos]
 deferred = true
 command = "/Users/felixb/.local/bin/uvx"
 args = ["macos-mcp", "serve"]
