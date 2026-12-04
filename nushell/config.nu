@@ -55,6 +55,7 @@ let paths = [
     ~/.npm/bin/
     ~/.local/bin/
     ~/.cargo/bin/
+    ~/.lmstudio/bin/
     ~/neovim/build/bin/
     ~/Library/Python/3.9/bin/
     ~/Library/Android/sdk/platform-tools/
