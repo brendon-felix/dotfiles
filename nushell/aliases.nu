@@ -25,6 +25,8 @@ alias fzf = fzf --height=~80% --layout=reverse --preview 'bat --style=numbers --
 
 alias `bat update` = bat cache --build
 
+alias `hi` = hey --config ~/RAS/hey-ras.toml
+
 alias `what is` = hey what is
 alias `what are` = hey what are
 alias `explain` = hey explain
