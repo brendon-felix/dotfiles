@@ -86,17 +86,20 @@ rtp:prepend(lazypath)
 -- ------------------------------- setup lazy ------------------------------- --
 
 require('lazy').setup {
-  install = { colorscheme = 'anysphere' },
-  {
-    'folke/lazydev.nvim',
-    ft = 'lua',
-    opts = {
-      library = {
-        { path = '${3rd}/luv/library', words = { 'vim%.uv' } },
+  rocks = { enabled = false },
+  install = { colorscheme = { 'anysphere' } },
+  spec = {
+    {
+      'folke/lazydev.nvim',
+      ft = 'lua',
+      opts = {
+        library = {
+          { path = '${3rd}/luv/library', words = { 'vim%.uv' } },
+        },
       },
     },
+    { import = 'plugins' },
   },
-  { import = 'plugins' },
 }
 
 -- vim: ts=2 sts=2 sw=2 et
