@@ -1,5 +1,16 @@
 # Pure FFmpeg/lavfi graph builders for the 48 kHz bench signal path.
 
+const levels = [-60 -50 -40 -30 -24 -20 -18 -12 -6 -3 0]
+
+export def 'bench levels' [] { $levels }
+
+export def 'bench preset' [level: number] {
+    if $level not-in $levels {
+        error make {msg: $"Choose a preset peak level in dBFS: ($levels | str join ', ')."}
+    }
+    $level | into float
+}
+
 export def 'bench seconds' [time: any] {
     if $time != null { ($time | into int) / 1_000_000_000 }
 }

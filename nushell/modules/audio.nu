@@ -1,6 +1,7 @@
 use audio-signal.nu *
 
 def 'nu-complete audio wave' [] { [sine square triangle] }
+def 'nu-complete audio level' [] { bench levels | each {|level| $level | into string } }
 def 'nu-complete audio channel' [] { [left right both] }
 def 'nu-complete audio inversion' [] { [none left right both] }
 def 'nu-complete audio noise' [] { [pink white] }
@@ -117,6 +118,8 @@ def 'audio gain to volume' [gain: float] {
 }
 
 def --env 'audio signal' [source: string, seconds: any, opts: record, description: record] {
+    # Voltage calibration computes an exact level; manual levels use presets.
+    if $description.requested_rms_v? == null { bench preset $opts.level | ignore }
     let graph = (bench graph $source $seconds $opts)
     audio start bench
     audio command loadfile $"av://lavfi:($graph)" replace | ignore
@@ -129,8 +132,8 @@ export def --env 'audio tone' [
     frequency: float = 440 # Hz
     length?: duration # Omit to play until stopped
     --wave: string@"nu-complete audio wave" = sine # sine, square, or triangle
-    --level: float # Peak dBFS (default: -30)
-    --gain: float # Backward-compatible spelling for --level
+    --level: float@"nu-complete audio level" # Peak dBFS (default: -30)
+    --gain: float@"nu-complete audio level" # Backward-compatible spelling for --level
     --channel: string@"nu-complete audio channel" = both
     --invert: string@"nu-complete audio inversion" # none, left, right or both
     --fade: duration = 20ms
@@ -177,7 +180,7 @@ export def --env 'audio sweep' [
     --linear
     --steps: int
     --dwell: duration # Time per step; overrides total length when present
-    --level: float = -30
+    --level: float@"nu-complete audio level" = -30
     --channel: string@"nu-complete audio channel" = both
     --invert: string@"nu-complete audio inversion"
     --fade: duration = 20ms
@@ -200,7 +203,7 @@ export def --env 'audio sweep' [
 export def --env 'audio noise' [
     color: string@"nu-complete audio noise" = pink
     length?: duration # Omit to play until stopped
-    --level: float = -30
+    --level: float@"nu-complete audio level" = -30
     --channel: string@"nu-complete audio channel" = both
     --invert: string@"nu-complete audio inversion"
     --fade: duration = 20ms
@@ -219,7 +222,7 @@ export def --env 'audio burst' [
     --on: duration = 100ms
     --off: duration = 400ms
     --count: int # Stop after this many pulses instead of a duration
-    --level: float = -30
+    --level: float@"nu-complete audio level" = -30
     --channel: string@"nu-complete audio channel" = both
     --invert: string@"nu-complete audio inversion"
     --fade: duration = 5ms
@@ -248,7 +251,7 @@ export def --env 'audio two-tone' [
     first: float
     second: float
     length?: duration # Omit to play until stopped
-    --level: float = -30
+    --level: float@"nu-complete audio level" = -30
     --channel: string@"nu-complete audio channel" = both
     --invert: string@"nu-complete audio inversion"
     --fade: duration = 20ms
@@ -269,12 +272,12 @@ export def --env 'audio calibrate' [
     measured_rms_v: float
     --channel: string@"nu-complete audio single channel" = left
     --frequency: float = 1000
-    --level: float = -30
+    --level: float@"nu-complete audio level" = -30
 ] {
     if $name !~ '^[A-Za-z0-9_-]+$' or not ($measured_rms_v > 0 and (($measured_rms_v - $measured_rms_v) == 0)) or $channel not-in [left right] {
         error make {msg: 'Use a simple profile name, a positive finite RMS voltage, and a single channel.'}
     }
-    let calibration = {channel: $channel, measured_rms_v: $measured_rms_v, frequency_hz: (bench frequency $frequency), level_dbfs: (bench level $level)}
+    let calibration = {channel: $channel, measured_rms_v: $measured_rms_v, frequency_hz: (bench frequency $frequency), level_dbfs: (bench preset $level)}
     $env.NU_AUDIO_CALIBRATIONS = ($env.NU_AUDIO_CALIBRATIONS? | default {} | upsert $name $calibration)
     $calibration
 }

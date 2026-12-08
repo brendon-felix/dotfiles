@@ -30,13 +30,13 @@ def main [first: string, second: string] {
         assert equal (job list | where description == 'audio player (mpv)' | length) 0
 
         # Restart after stop, and ensure each tone replaces the previous source.
-        audio sine-wave 500 2sec --gain -45
+        audio sine-wave 500 2sec --gain -40
         assert ((audio status).playlist.0.filename | str contains 'sin')
         assert equal (audio status).mode bench
         assert equal (audio status).output.software_volume 100.0
         assert equal (audio volume 5) 5.0
         assert equal (audio status).output.software_volume 100.0
-        assert equal (audio status).signal.level (-45.0)
+        assert equal (audio status).signal.level (-40.0)
         audio square-wave 500 2sec
         assert ((audio status).playlist.0.filename | str contains 'sgn')
         audio triangle-wave 500 2sec
