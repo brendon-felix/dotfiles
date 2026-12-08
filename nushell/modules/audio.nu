@@ -105,7 +105,7 @@ export def 'audio play' [
     match $nu.os-info.name {
         linux => { audio alsa $gain (if $web { 'web' } else { 'file' }) $input }
         macos | windows => {
-            let network = if $web { [-protocol_whitelist 'http,https,tcp,tls' -rw_timeout 15000000] } else { [] }
+            let network = if $web { [-protocol_whitelist 'http,https,tcp,tls' -rw_timeout '15000000'] } else { [] }
             audio ffplay [...$network -f mp3 -vn -af $"volume=($gain)dB" -i $input]
         }
         _ => { error make {msg: 'Audio playback is supported on Linux, macOS, and Windows.'} }
