@@ -137,9 +137,10 @@ def --env 'audio start' [] {
             ^python3 -c $unix_player $nu.pid $dir ...$launcher ...$args --input-ipc-client=fd://0
         }
     }
-    # Wait only for the IPC listener, not for the first track to load.
-    for _ in 1..20 {
-        if not (audio job running $id) { break }
+    # Allow for cold launches, but wait only for IPC, not for a track to load.
+    let deadline = (date now) + 5sec
+    loop {
+        if (date now) >= $deadline or not (audio job running $id) { break }
         if $os == windows or ($endpoint | path exists) {
             let ready = (try { audio ipc $client [get_property volume] | ignore; true } catch { false })
             if $ready {

@@ -1,0 +1,46 @@
+# Run with: nu -n nushell/checks/audio.nu <mp3-path-or-url> <different-mp3-path-or-url>
+use std/assert
+use ../modules/audio.nu *
+
+def main [first: string, second: string] {
+    try {
+        audio mp3 $first $second
+        assert equal (job list | where description == 'audio player (mpv)' | length) 1
+        audio pause
+        assert (audio status).paused
+        assert equal ((audio status).playlist | length) 2
+
+        audio prev
+        assert (audio status).playlist.0.current
+        audio next
+        assert (audio status).playlist.1.current
+        audio next
+        assert (audio status).playlist.1.current
+        audio prev
+        assert (audio status).playlist.0.current
+        assert (audio status).paused
+
+        assert equal (audio volume 17) 17.0
+        audio play
+        assert (not (audio status).paused)
+        audio play $second --gain -60
+        assert equal (audio volume) 10.0
+        assert equal ((audio status).playlist | length) 1
+        audio stop
+        assert equal (job list | where description == 'audio player (mpv)' | length) 0
+
+        # Restart after stop, and ensure each tone replaces the previous source.
+        audio sine-wave 500 2sec --gain -45
+        assert ((audio status).playlist.0.filename | str contains 'sin')
+        audio square-wave 500 2sec
+        assert ((audio status).playlist.0.filename | str contains 'sgn')
+        audio triangle-wave 500 2sec
+        assert ((audio status).playlist.0.filename | str contains 'asin')
+        audio stop
+        assert equal (job list | where description == 'audio player (mpv)' | length) 0
+    } catch {|err|
+        audio stop
+        error make {msg: $err.msg}
+    }
+    print 'Audio background-job smoke test passed.'
+}
