@@ -1,3 +1,5 @@
+use audio-signal.nu *
+
 # mpv's IPC can run commands. Use a private socket (Unix) or a unique local
 # named pipe (Windows), never a network listener or a shared, predictable socket.
 const unix_ipc = '
@@ -96,9 +98,12 @@ def 'audio command' [...command: any] {
     audio ipc $player.endpoint $command
 }
 
-def --env 'audio start' [] {
+def --env 'audio start' [mode: string = music] {
     let current = $env.NU_AUDIO_PLAYER?
-    if $current != null and (audio job running $current.id) { return }
+    if $current != null and (audio job running $current.id) {
+        if $current.mode == $mode { return }
+        audio stop
+    }
     if (which mpv | is-empty) {
         error make {msg: 'Install mpv and put it on PATH (for example, brew install mpv).'}
     }
@@ -127,8 +132,9 @@ def --env 'audio start' [] {
     let endpoint = if $os == windows { random uuid } else { $dir | path join 'ipc' }
     let address = if $os == windows { '\\.\pipe\nu-audio-' + $endpoint } else { $endpoint }
     let client = if $os == windows { 'nu-audio-' + $endpoint } else { $endpoint }
+    let volume = if $mode == bench { 100 } else { $env.NU_AUDIO_MUSIC_VOLUME? | default 31.6227766 }
     let args = [--no-config --idle=yes --no-video --no-ytdl --no-input-terminal
-        --msg-level=all=error --volume=31.6227766 --volume-max=100
+        --msg-level=all=error $"--volume=($volume)" --volume-max=100
         $"--input-ipc-server=($address)" ...$device]
     let id = job spawn --auto-kill --description 'audio player (mpv)' {
         if $os == windows {
@@ -144,7 +150,7 @@ def --env 'audio start' [] {
         if $os == windows or ($endpoint | path exists) {
             let ready = (try { audio ipc $client [get_property volume] | ignore; true } catch { false })
             if $ready {
-                $env.NU_AUDIO_PLAYER = {id: $id, endpoint: $client}
+                $env.NU_AUDIO_PLAYER = {id: $id, endpoint: $client, mode: $mode}
                 return
             }
         }
@@ -170,46 +176,173 @@ def 'audio gain to volume' [gain: float] {
     100 * (10 ** ($gain / 60))
 }
 
-# Play a tone in the background, replacing the current queue. Default gain on a fresh player: -30 dB.
+def --env 'audio signal' [source: string, seconds: float, opts: record, description: record] {
+    let graph = (bench graph $source $seconds $opts)
+    audio start bench
+    audio command loadfile $"av://lavfi:($graph)" replace | ignore
+    audio command set_property pause false | ignore
+    $env.NU_AUDIO_PLAYER = ($env.NU_AUDIO_PLAYER | upsert signal ($description | merge $opts | insert duration_seconds $seconds))
+}
+
+# Generate a tone in the background at an independent peak dBFS level.
 export def --env 'audio tone' [
     frequency: float = 440 # Hz
     length: duration = 3sec
     --wave: string = sine # sine, square, or triangle
-    --gain: float # Set the player's digital gain in dB before playing
+    --level: float # Peak dBFS (default: -30)
+    --gain: float # Backward-compatible spelling for --level
+    --channel: string = both
+    --invert: string # left, right or both
+    --fade: duration = 20ms
+    --volts: float # Target RMS voltage for a calibrated sine
+    --profile: string # Calibration profile name
 ] {
-    if not ($frequency > 0 and $frequency < 24000) {
-        error make {msg: 'Frequency must be above 0 Hz and below 24 kHz.'}
-    }
-    let seconds = ($length | into int) / 1_000_000_000
-    if $seconds < (1 / 48000) {
-        error make {msg: 'Length must be at least one sample (about 21 microseconds).'}
-    }
-    let fade = ([0.02 ($seconds / 2)] | math min)
-    let sine = $"sin\(2*PI*($frequency)*t\)"
+    let hz = (bench frequency $frequency)
+    let seconds = (bench seconds $length)
+    let sine = $"sin\(2*PI*($hz)*t\)"
     let expr = match $wave {
         sine => $sine
         square => $"sgn\(($sine)\)"
         triangle => $"2/PI*asin\(($sine)\)"
         _ => { error make {msg: '--wave must be sine, square, or triangle.'} }
     }
-    let source = $"av://lavfi:aevalsrc=($expr)|($expr):s=48000:d=($seconds):c=stereo,afade=t=in:d=($fade),afade=t=out:st=($seconds - $fade):d=($fade)"
-    let volume = if $gain != null { audio gain to volume $gain }
-    audio start
-    if $volume != null { audio command set_property volume $volume | ignore }
-    audio command loadfile $source replace | ignore
-    audio command set_property pause false | ignore
+    if $level != null and $gain != null { error make {msg: 'Use --level or --gain, not both.'} }
+    let dbfs = if $volts != null {
+        if $profile == null or $wave != sine or $level != null or $gain != null or not ($volts > 0) {
+            error make {msg: 'Use positive --volts with --profile and a sine, without --level or --gain.'}
+        }
+        let cal = ($env.NU_AUDIO_CALIBRATIONS? | default {} | get --optional $profile)
+        if $cal == null or $cal.channel != $channel or $cal.frequency_hz != $hz {
+            error make {msg: 'Calibration must match the selected single channel and sine frequency.'}
+        }
+        $cal.level_dbfs + 20 * (($volts / $cal.measured_rms_v) | math log 10)
+    } else {
+        if $profile != null { error make {msg: '--profile requires --volts.'} }
+        $level | default ($gain | default (-30))
+    }
+    audio signal (bench oscillator $expr $seconds) $seconds {level: $dbfs, channel: $channel, invert: $invert, fade: $fade} {
+        type: $wave, frequency_hz: $hz, requested_rms_v: $volts, calibration: $profile
+    }
 }
 
 export alias 'audio sine-wave' = audio tone --wave sine
 export alias 'audio square-wave' = audio tone --wave square
 export alias 'audio triangle-wave' = audio tone --wave triangle
 
+# Sweep between two frequencies. Logarithmic by default; --steps makes it stepped.
+export def --env 'audio sweep' [
+    start: float
+    end: float
+    length: duration = 10sec
+    --linear
+    --steps: int
+    --dwell: duration # Time per step; overrides total length when present
+    --level: float = -30
+    --channel: string = both
+    --invert: string
+    --fade: duration = 20ms
+] {
+    let low = (bench frequency $start)
+    let high = (bench frequency $end)
+    if $dwell != null and $steps == null { error make {msg: '--dwell requires --steps.'} }
+    let seconds = if $dwell == null { bench seconds $length } else { (bench seconds $dwell) * $steps }
+    let expr = (bench sweep $low $high $seconds $linear $steps)
+    audio signal (bench oscillator $expr $seconds) $seconds {level: $level, channel: $channel, invert: $invert, fade: $fade} {
+        type: sweep, start_hz: $low, end_hz: $high, steps: $steps, scale: (if $linear { 'linear' } else { 'log' })
+    }
+}
+
+# Play pink or white noise. --level sets a peak ceiling, not an RMS target.
+export def --env 'audio noise' [
+    color: string = pink
+    length: duration = 10sec
+    --level: float = -30
+    --channel: string = both
+    --invert: string
+    --fade: duration = 20ms
+    --seed: int = -1 # Pass a nonnegative seed for repeatable noise
+] {
+    let seconds = (bench seconds $length)
+    audio signal (bench noise $color $seconds $seed) $seconds {level: $level, channel: $channel, invert: $invert, fade: $fade} {
+        type: noise, color: $color, seed: $seed
+    }
+}
+
+# Play repeated sine bursts, with independent fades on each pulse.
+export def --env 'audio burst' [
+    frequency: float = 1000
+    --on: duration = 100ms
+    --off: duration = 400ms
+    --count: int = 5
+    --level: float = -30
+    --channel: string = both
+    --invert: string
+    --fade: duration = 5ms
+] {
+    let hz = (bench frequency $frequency)
+    let on_seconds = (bench seconds $on)
+    let off_seconds = (bench seconds $off)
+    let edge = (bench seconds $fade)
+    if $on_seconds < (1 / 48000) or $off_seconds < 0 or $edge < 0 or $count < 1 or $count > 10000 {
+        error make {msg: 'Set --on to at least one sample, --off and --fade nonnegative, and --count to 1–10000.'}
+    }
+    let seconds = $on_seconds + ($count - 1) * ($on_seconds + $off_seconds)
+    let expr = (bench burst $hz $on_seconds $off_seconds $edge)
+    # The oscillator applies a fade per pulse, so disable the global fade.
+    audio signal (bench oscillator $expr $seconds) $seconds {level: $level, channel: $channel, invert: $invert, fade: 0sec} {
+        type: burst, frequency_hz: $hz, on_seconds: $on_seconds, off_seconds: $off_seconds, count: $count, pulse_fade: $fade
+    }
+}
+
+# Play two equal sine tones. --level is the peak ceiling of their sum.
+export def --env 'audio two-tone' [
+    first: float
+    second: float
+    length: duration = 5sec
+    --level: float = -30
+    --channel: string = both
+    --invert: string
+    --fade: duration = 20ms
+] {
+    let a = (bench frequency $first)
+    let b = (bench frequency $second)
+    if $a == $b { error make {msg: 'Two-tone frequencies must differ.'} }
+    let seconds = (bench seconds $length)
+    let expr = $"\(sin\(2*PI*($a)*t\)+sin\(2*PI*($b)*t\)\)/2"
+    audio signal (bench oscillator $expr $seconds) $seconds {level: $level, channel: $channel, invert: $invert, fade: $fade} {
+        type: two-tone, frequencies_hz: [$a $b]
+    }
+}
+
+# Save a measured sine reference for this shell. Keep the physical knob and load unchanged.
+export def --env 'audio calibrate' [
+    name: string
+    measured_rms_v: float
+    --channel: string = left
+    --frequency: float = 1000
+    --level: float = -30
+] {
+    if $name !~ '^[A-Za-z0-9_-]+$' or not ($measured_rms_v > 0 and (($measured_rms_v - $measured_rms_v) == 0)) or $channel not-in [left right] {
+        error make {msg: 'Use a simple profile name, a positive finite RMS voltage, and a single channel.'}
+    }
+    let calibration = {channel: $channel, measured_rms_v: $measured_rms_v, frequency_hz: (bench frequency $frequency), level_dbfs: (bench level $level)}
+    $env.NU_AUDIO_CALIBRATIONS = ($env.NU_AUDIO_CALIBRATIONS? | default {} | upsert $name $calibration)
+    $calibration
+}
+
+# List this shell's voltage calibration references.
+export def 'audio calibrations' [] { $env.NU_AUDIO_CALIBRATIONS? | default {} }
+
 # Resume playback, or replace the queue with a local MP3 or HTTP(S) URL.
 export def --env 'audio play' [source?: string, --gain: float] {
     let input = if $source != null { audio input $source }
     let volume = if $gain != null { audio gain to volume $gain }
-    if $input != null { audio start }
-    if $volume != null { audio command set_property volume $volume | ignore }
+    if $input != null { audio start music }
+    if $volume != null {
+        if $env.NU_AUDIO_PLAYER?.mode? != music { error make {msg: 'Use --level on a bench signal; --gain here is for music.'} }
+        $env.NU_AUDIO_MUSIC_VOLUME = $volume
+        audio command set_property volume $volume | ignore
+    }
     if $input != null {
         audio command loadfile $input replace | ignore
     } else if (audio command get_property idle-active) and (audio command get_property playlist-count) > 0 {
@@ -262,22 +395,41 @@ export def 'audio next' [] { audio skip 1 }
 # Go to the previous queued track, if any.
 export def 'audio prev' [] { audio skip (-1) }
 
-# Get or set playback volume (0–100). This does not change system volume.
+# Get or set music volume (0–100), without changing a bench signal or system volume.
 export def --env 'audio volume' [level?: float] {
     if $level != null {
         if not ($level >= 0 and $level <= 100) { error make {msg: 'Volume must be between 0 and 100.'} }
-        audio start
-        audio command set_property volume $level | ignore
+        if $env.NU_AUDIO_PLAYER?.mode? == music and (audio job running $env.NU_AUDIO_PLAYER.id) {
+            audio command set_property volume $level | ignore
+        }
+        $env.NU_AUDIO_MUSIC_VOLUME = $level
     }
-    audio command get_property volume
+    $env.NU_AUDIO_MUSIC_VOLUME? | default 31.6227766
 }
 
-# Inspect the active player and its queue.
-export def 'audio status' [] {
+# Inspect the active player, its stream format, and bench routing or music queue.
+export def 'audio status' [--resolve-device] {
+    let device = (audio command get_property audio-device)
+    let mac_default = if $resolve_device and $device == auto and $nu.os-info.name == macos {
+        try {
+            ^system_profiler SPAudioDataType -json | from json | get SPAudioDataType | get _items | flatten
+            | where {|item| $item.coreaudio_default_audio_output_device? == 'spaudio_yes' }
+            | get --optional 0._name
+        }
+    }
     {
+        mode: $env.NU_AUDIO_PLAYER?.mode?
         idle: (audio command get_property idle-active)
         paused: (audio command get_property pause)
-        volume: (audio command get_property volume)
+        volume: (audio volume)
+        output: {
+            device: $device
+            system_default_name: $mac_default
+            driver: (try { audio command get_property current-ao })
+            software_volume: (audio command get_property volume)
+            pcm: (try { audio command get_property audio-out-params })
+        }
+        signal: $env.NU_AUDIO_PLAYER.signal?
         playlist: (audio command get_property playlist)
     }
 }

@@ -32,10 +32,21 @@ def main [first: string, second: string] {
         # Restart after stop, and ensure each tone replaces the previous source.
         audio sine-wave 500 2sec --gain -45
         assert ((audio status).playlist.0.filename | str contains 'sin')
+        assert equal (audio status).mode bench
+        assert equal (audio status).output.software_volume 100.0
+        assert equal (audio volume 5) 5.0
+        assert equal (audio status).output.software_volume 100.0
+        assert equal (audio status).signal.level (-45.0)
         audio square-wave 500 2sec
         assert ((audio status).playlist.0.filename | str contains 'sgn')
         audio triangle-wave 500 2sec
         assert ((audio status).playlist.0.filename | str contains 'asin')
+        audio calibrate loopback 0.025 | ignore
+        audio tone 1000 2sec --channel left --profile loopback --volts 0.05
+        assert ((((audio status).signal.level - (-23.9794000867)) | math abs) < 0.000001)
+        audio play $first
+        assert equal (audio status).mode music
+        assert equal (audio status).output.software_volume 5.0
         audio stop
         assert equal (job list | where description == 'audio player (mpv)' | length) 0
     } catch {|err|

@@ -1,5 +1,6 @@
 export use ansi.nu *
 export use audio.nu *
+export use audio-measure.nu *
 export use banner.nu *
 export use common.nu *
 export use configuration.nu *
