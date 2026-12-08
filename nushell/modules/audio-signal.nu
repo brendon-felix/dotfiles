@@ -1,6 +1,8 @@
 # Pure FFmpeg/lavfi graph builders for the 48 kHz bench signal path.
 
-export def 'bench seconds' [time: duration] { ($time | into int) / 1_000_000_000 }
+export def 'bench seconds' [time: any] {
+    if $time != null { ($time | into int) / 1_000_000_000 }
+}
 
 export def 'bench frequency' [hz: float] {
     if not ($hz > 0 and $hz < 24000) {
@@ -19,12 +21,16 @@ export def 'bench level' [dbfs: float] {
 # Express times as whole microseconds so lavfi's duration parser never receives scientific notation.
 def 'bench time' [seconds: float] { $"(($seconds * 1_000_000 | math round | into int))us" }
 
-export def 'bench oscillator' [expr: string, seconds: float] {
-    $"aevalsrc=exprs='($expr)':s=48000:d=(bench time $seconds):c=mono"
+def 'bench duration option' [seconds: any] {
+    if $seconds == null { '' } else { $":d=(bench time $seconds)" }
 }
 
-export def 'bench graph' [source: string, seconds: float, opts: record] {
-    if not ($seconds >= (1 / 48000)) {
+export def 'bench oscillator' [expr: string, seconds: any] {
+    $"aevalsrc=exprs='($expr)':s=48000:c=mono(bench duration option $seconds)"
+}
+
+export def 'bench graph' [source: string, seconds: any, opts: record] {
+    if $seconds != null and $seconds < (1 / 48000) {
         error make {msg: 'Length must be at least one sample (about 21 microseconds).'}
     }
     let channel = $opts.channel
@@ -35,12 +41,20 @@ export def 'bench graph' [source: string, seconds: float, opts: record] {
     let level = (bench level ($opts.level | into float))
     let fade = (bench seconds $opts.fade)
     if $fade < 0 { error make {msg: 'Fade cannot be negative.'} }
-    let edge = ([$fade ($seconds / 2)] | math min)
+    let cycle = $opts.cycle_seconds?
+    let segment = ($seconds | default $cycle)
+    let edge = if $segment == null { $fade } else { [$fade ($segment / 2)] | math min }
     let left = if $channel == right { '0*c0' } else if $invert in [left both] { '-1*c0' } else { 'c0' }
     let right = if $channel == left { '0*c0' } else if $invert in [right both] { '-1*c0' } else { 'c0' }
-    let fades = if $edge >= (1 / 48000) {
-        $",afade=t=in:d=(bench time $edge),afade=t=out:st=(bench time ($seconds - $edge)):d=(bench time $edge)"
-    } else { '' }
+    let fades = if $edge < (1 / 48000) { '' } else if $cycle != null {
+        # Close each repeated sweep cleanly before jumping back to its start.
+        $",aeval=exprs='val\(0\)*min\(1,min\(mod\(t,($cycle)\)/($edge),\(($cycle)-mod\(t,($cycle)\)\)/($edge)\)\)'"
+    } else {
+        let fade_in = $",afade=t=in:d=(bench time $edge)"
+        if $seconds == null { $fade_in } else {
+            $"($fade_in),afade=t=out:st=(bench time ($seconds - $edge)):d=(bench time $edge)"
+        }
+    }
     $"($source),volume=($level)dB($fades),pan=stereo|c0=($left)|c1=($right)"
 }
 
@@ -72,6 +86,12 @@ export def 'bench sweep' [start: float, end: float, seconds: float, linear: bool
     }
 }
 
+# Make the sweep's time variable local to each cycle without reopening the device.
+export def 'bench repeat sweep' [expr: string, seconds: float] {
+    let repeated = ($expr | str replace --all --regex '\bt\b' 'ld(3)')
+    $"st\(3,mod\(t,($seconds)\)\);($repeated)"
+}
+
 export def 'bench burst' [frequency: float, on: float, off: float, fade: float] {
     let period = $on + $off
     let fade = ([$fade ($on / 2)] | math min)
@@ -82,8 +102,8 @@ export def 'bench burst' [frequency: float, on: float, off: float, fade: float] 
     $"st\(0,mod\(t,($period)\)\);($pulse)*($envelope)"
 }
 
-export def 'bench noise' [color: string, seconds: float, seed: int] {
+export def 'bench noise' [color: string, seconds: any, seed: int] {
     if $color not-in [pink white] { error make {msg: 'Noise must be pink or white.'} }
     if $seed < -1 or $seed > 4294967295 { error make {msg: 'Seed must be -1 (random) or 0–4294967295.'} }
-    $"anoisesrc=color=($color):r=48000:d=(bench time $seconds):seed=($seed),aeval=exprs='clip\(val\(0\),-1,1\)'"
+    $"anoisesrc=color=($color):r=48000:seed=($seed)(bench duration option $seconds),aeval=exprs='clip\(val\(0\),-1,1\)'"
 }

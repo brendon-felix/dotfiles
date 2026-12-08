@@ -47,11 +47,21 @@ def main [first: string, second: string] {
         audio play $first
         assert equal (audio status).mode music
         assert equal (audio status).output.software_volume 5.0
+        audio tone 440 --level -60
+        sleep 3250ms
+        let tone = (audio status)
+        assert equal $tone.signal.duration_seconds null
+        assert (not $tone.idle) 'The durationless tone stopped.'
+        audio sweep 200 4000 --steps 3 --dwell 100ms --level -60
+        sleep 900ms
+        let sweep = (audio status)
+        assert equal $sweep.signal.duration_seconds null
+        assert (not $sweep.idle) 'The durationless sweep stopped.'
         audio stop
         assert equal (job list | where description == 'audio player (mpv)' | length) 0
     } catch {|err|
         audio stop
-        error make {msg: $err.msg}
+        $err.raw
     }
     print 'Audio background-job smoke test passed.'
 }

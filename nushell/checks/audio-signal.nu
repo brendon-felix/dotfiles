@@ -18,12 +18,14 @@ print(json.dumps(dict(frames=len(left), left_peak=peak(left), right_peak=peak(ri
     polarity_error=peak([a+b for a,b in zip(left,right)]),
     left_rms=math.sqrt(sum(x*x for x in left)/len(left)),
     gap_peak=peak(left[1440:3360]) if len(left) >= 3360 else None,
-    crossings_start=crossings(left[:1200]), crossings_end=crossings(left[-1200:]))))
+    crossings_start=crossings(left[:1200]), crossings_end=crossings(left[-1200:]),
+    cycle_error=peak([a-b for a,b in zip(left[:9600],left[9600:19200])]) if len(left) >= 19200 else None)))
 '
 
-def render [source: string, seconds: float, opts: record] {
+def render [source: string, seconds: any, opts: record] {
     let graph = (bench graph $source $seconds $opts)
-    ^ffmpeg -v error -f lavfi -i $graph -c:a pcm_f64le -f f64le pipe:1 | ^python3 -c $stats | from json
+    # Bound the test output even when the graph has no end.
+    ^ffmpeg -v error -f lavfi -i $graph -t 0.4 -c:a pcm_f64le -f f64le pipe:1 | ^python3 -c $stats | from json
 }
 
 def main [] {
@@ -42,6 +44,14 @@ def main [] {
         let sweep = (render (bench oscillator $expr 0.2) 0.2 $opts)
         assert ($sweep.crossings_end > ($sweep.crossings_start * 2))
     }
+    let cycle = 0.2
+    let repeated = (bench repeat sweep (bench sweep 200.0 4000.0 $cycle false 4) $cycle)
+    let sweep = (render (bench oscillator $repeated null) null ($opts | merge {cycle_seconds: $cycle, fade: 10ms}))
+    assert equal $sweep.frames 19200
+    assert ($sweep.cycle_error < 0.000001)
+    let continuous = (render (bench noise white null 123) null $opts)
+    assert equal $continuous.frames 19200
+
     let burst = (render (bench oscillator (bench burst 1000.0 0.025 0.05 0.005) 0.1) 0.1 $opts)
     assert ($burst.left_peak > 0.02)
     assert equal $burst.gap_peak 0.0

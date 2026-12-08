@@ -176,7 +176,7 @@ def 'audio gain to volume' [gain: float] {
     100 * (10 ** ($gain / 60))
 }
 
-def --env 'audio signal' [source: string, seconds: float, opts: record, description: record] {
+def --env 'audio signal' [source: string, seconds: any, opts: record, description: record] {
     let graph = (bench graph $source $seconds $opts)
     audio start bench
     audio command loadfile $"av://lavfi:($graph)" replace | ignore
@@ -187,7 +187,7 @@ def --env 'audio signal' [source: string, seconds: float, opts: record, descript
 # Generate a tone in the background at an independent peak dBFS level.
 export def --env 'audio tone' [
     frequency: float = 440 # Hz
-    length: duration = 3sec
+    length?: duration # Omit to play until stopped
     --wave: string = sine # sine, square, or triangle
     --level: float # Peak dBFS (default: -30)
     --gain: float # Backward-compatible spelling for --level
@@ -229,11 +229,11 @@ export alias 'audio sine-wave' = audio tone --wave sine
 export alias 'audio square-wave' = audio tone --wave square
 export alias 'audio triangle-wave' = audio tone --wave triangle
 
-# Sweep between two frequencies. Logarithmic by default; --steps makes it stepped.
+# Sweep between two frequencies. Omit length to repeat indefinitely (10 sec per sweep by default).
 export def --env 'audio sweep' [
     start: float
     end: float
-    length: duration = 10sec
+    length?: duration # Single sweep; omit to repeat
     --linear
     --steps: int
     --dwell: duration # Time per step; overrides total length when present
@@ -245,9 +245,13 @@ export def --env 'audio sweep' [
     let low = (bench frequency $start)
     let high = (bench frequency $end)
     if $dwell != null and $steps == null { error make {msg: '--dwell requires --steps.'} }
-    let seconds = if $dwell == null { bench seconds $length } else { (bench seconds $dwell) * $steps }
-    let expr = (bench sweep $low $high $seconds $linear $steps)
-    audio signal (bench oscillator $expr $seconds) $seconds {level: $level, channel: $channel, invert: $invert, fade: $fade} {
+    let period = if $dwell == null { bench seconds ($length | default 10sec) } else { (bench seconds $dwell) * $steps }
+    if $period < (1 / 48000) { error make {msg: 'The sweep must last at least one sample.'} }
+    let sweep = (bench sweep $low $high $period $linear $steps)
+    let cycle = if $length == null { $period }
+    let seconds = if $length != null { $period }
+    let expr = if $cycle == null { $sweep } else { bench repeat sweep $sweep $cycle }
+    audio signal (bench oscillator $expr $seconds) $seconds {level: $level, channel: $channel, invert: $invert, fade: $fade, cycle_seconds: $cycle} {
         type: sweep, start_hz: $low, end_hz: $high, steps: $steps, scale: (if $linear { 'linear' } else { 'log' })
     }
 }
@@ -255,7 +259,7 @@ export def --env 'audio sweep' [
 # Play pink or white noise. --level sets a peak ceiling, not an RMS target.
 export def --env 'audio noise' [
     color: string = pink
-    length: duration = 10sec
+    length?: duration # Omit to play until stopped
     --level: float = -30
     --channel: string = both
     --invert: string
@@ -271,9 +275,10 @@ export def --env 'audio noise' [
 # Play repeated sine bursts, with independent fades on each pulse.
 export def --env 'audio burst' [
     frequency: float = 1000
+    length?: duration # Omit both length and --count for continuous bursts
     --on: duration = 100ms
     --off: duration = 400ms
-    --count: int = 5
+    --count: int # Stop after this many pulses instead of a duration
     --level: float = -30
     --channel: string = both
     --invert: string
@@ -283,13 +288,17 @@ export def --env 'audio burst' [
     let on_seconds = (bench seconds $on)
     let off_seconds = (bench seconds $off)
     let edge = (bench seconds $fade)
-    if $on_seconds < (1 / 48000) or $off_seconds < 0 or $edge < 0 or $count < 1 or $count > 10000 {
+    if $count != null and $length != null { error make {msg: 'Use a duration or --count, not both.'} }
+    if $on_seconds < (1 / 48000) or $off_seconds < 0 or $edge < 0 or ($count != null and ($count < 1 or $count > 10000)) {
         error make {msg: 'Set --on to at least one sample, --off and --fade nonnegative, and --count to 1–10000.'}
     }
-    let seconds = $on_seconds + ($count - 1) * ($on_seconds + $off_seconds)
+    let seconds = if $count == null { bench seconds $length } else {
+        $on_seconds + ($count - 1) * ($on_seconds + $off_seconds)
+    }
     let expr = (bench burst $hz $on_seconds $off_seconds $edge)
-    # The oscillator applies a fade per pulse, so disable the global fade.
-    audio signal (bench oscillator $expr $seconds) $seconds {level: $level, channel: $channel, invert: $invert, fade: 0sec} {
+    # A finite duration can cut into a pulse, so taper that final edge as well.
+    let tail_fade = if $length == null { 0sec } else { $fade }
+    audio signal (bench oscillator $expr $seconds) $seconds {level: $level, channel: $channel, invert: $invert, fade: $tail_fade} {
         type: burst, frequency_hz: $hz, on_seconds: $on_seconds, off_seconds: $off_seconds, count: $count, pulse_fade: $fade
     }
 }
@@ -298,7 +307,7 @@ export def --env 'audio burst' [
 export def --env 'audio two-tone' [
     first: float
     second: float
-    length: duration = 5sec
+    length?: duration # Omit to play until stopped
     --level: float = -30
     --channel: string = both
     --invert: string

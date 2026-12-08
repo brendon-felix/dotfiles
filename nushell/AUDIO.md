@@ -5,7 +5,7 @@ The commands are loaded by `nushell/modules/mod.nu`. Playback uses one mpv backg
 ## Generate signals
 
 ```nu
-audio tone 1000 5sec --channel left --level -30
+audio tone 1000 --channel left --level -30  # Runs until audio stop
 audio tone 1000 5sec --invert right --fade 10ms
 audio sweep 20 20000 10sec
 audio sweep 100 10000 --steps 8 --dwell 500ms
@@ -14,6 +14,8 @@ audio noise pink 15sec --seed 42
 audio burst 1000 --on 100ms --off 400ms --count 5
 audio two-tone 1000 1200 5sec
 ```
+
+Omit the duration to run a bench signal until `audio stop`. A sweep without a duration repeats every 10 seconds (or at the period specified by `--steps` and `--dwell`). A burst train can instead stop after `--count` pulses. Music still plays through its queue once; recordings remain time-limited.
 
 All bench generators offer `--channel left|right|both`, `--invert left|right|both`, and `--level` as peak dBFS (default −30). Inversion does not turn on an unused channel. Fades are adjustable with `--fade`; for bursts they apply to each pulse. Noise and two-tone levels are peak ceilings, not RMS targets; each sine in a two-tone signal is 6.02 dB below the sum ceiling. Stereo noise uses the same samples in both channels unless one is muted or inverted.
 
