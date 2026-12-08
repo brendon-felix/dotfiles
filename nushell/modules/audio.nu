@@ -1,5 +1,12 @@
 use audio-signal.nu *
 
+def 'nu-complete audio wave' [] { [sine square triangle] }
+def 'nu-complete audio channel' [] { [left right both] }
+def 'nu-complete audio inversion' [] { [none left right both] }
+def 'nu-complete audio noise' [] { [pink white] }
+def 'nu-complete audio single channel' [] { [left right] }
+def 'nu-complete audio profile' [] { $env.NU_AUDIO_CALIBRATIONS? | default {} | columns }
+
 # mpv IPC can execute commands, so use a private Unix socket, never TCP.
 # socat only transports bytes; Nushell constructs and parses the JSON protocol.
 def 'audio ipc' [endpoint: string, command: list<any>] {
@@ -121,14 +128,14 @@ def --env 'audio signal' [source: string, seconds: any, opts: record, descriptio
 export def --env 'audio tone' [
     frequency: float = 440 # Hz
     length?: duration # Omit to play until stopped
-    --wave: string = sine # sine, square, or triangle
+    --wave: string@"nu-complete audio wave" = sine # sine, square, or triangle
     --level: float # Peak dBFS (default: -30)
     --gain: float # Backward-compatible spelling for --level
-    --channel: string = both
-    --invert: string # left, right or both
+    --channel: string@"nu-complete audio channel" = both
+    --invert: string@"nu-complete audio inversion" # none, left, right or both
     --fade: duration = 20ms
     --volts: float # Target RMS voltage for a calibrated sine
-    --profile: string # Calibration profile name
+    --profile: string@"nu-complete audio profile" # Calibration profile name
 ] {
     let hz = (bench frequency $frequency)
     let seconds = (bench seconds $length)
@@ -171,8 +178,8 @@ export def --env 'audio sweep' [
     --steps: int
     --dwell: duration # Time per step; overrides total length when present
     --level: float = -30
-    --channel: string = both
-    --invert: string
+    --channel: string@"nu-complete audio channel" = both
+    --invert: string@"nu-complete audio inversion"
     --fade: duration = 20ms
 ] {
     let low = (bench frequency $start)
@@ -191,11 +198,11 @@ export def --env 'audio sweep' [
 
 # Play pink or white noise. --level sets a peak ceiling, not an RMS target.
 export def --env 'audio noise' [
-    color: string = pink
+    color: string@"nu-complete audio noise" = pink
     length?: duration # Omit to play until stopped
     --level: float = -30
-    --channel: string = both
-    --invert: string
+    --channel: string@"nu-complete audio channel" = both
+    --invert: string@"nu-complete audio inversion"
     --fade: duration = 20ms
     --seed: int = -1 # Pass a nonnegative seed for repeatable noise
 ] {
@@ -213,8 +220,8 @@ export def --env 'audio burst' [
     --off: duration = 400ms
     --count: int # Stop after this many pulses instead of a duration
     --level: float = -30
-    --channel: string = both
-    --invert: string
+    --channel: string@"nu-complete audio channel" = both
+    --invert: string@"nu-complete audio inversion"
     --fade: duration = 5ms
 ] {
     let hz = (bench frequency $frequency)
@@ -242,8 +249,8 @@ export def --env 'audio two-tone' [
     second: float
     length?: duration # Omit to play until stopped
     --level: float = -30
-    --channel: string = both
-    --invert: string
+    --channel: string@"nu-complete audio channel" = both
+    --invert: string@"nu-complete audio inversion"
     --fade: duration = 20ms
 ] {
     let a = (bench frequency $first)
@@ -260,7 +267,7 @@ export def --env 'audio two-tone' [
 export def --env 'audio calibrate' [
     name: string
     measured_rms_v: float
-    --channel: string = left
+    --channel: string@"nu-complete audio single channel" = left
     --frequency: float = 1000
     --level: float = -30
 ] {
