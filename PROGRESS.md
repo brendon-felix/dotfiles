@@ -7,9 +7,10 @@ Add repeatable bench signals, channel/polarity controls, calibration, capture, m
 - [x] Existing background playback and song controls are on `hey/nushell-audio` at `592a800`.
 - [x] Added channel/polarity, independent dBFS, sweeps/noise/bursts/two-tone, session calibration, and active output status. Signal graphs, player state, and UM2 playback passed on fermi.
 - [x] Added WAV capture and file analysis. Synthetic measurement fixtures and ALSA null capture passed; no analog loopback was assumed.
+- [x] Tested Unix capture cancellation on fermi and ran all three audio checks on fermi and Turing. Verified UM2 ALSA PCM status and Turing's CoreAudio output resolution.
 
 ## Next
-- [ ] Confirm capture lifetime handling and test final changes on Turing; sync the feature branch.
+- No implementation work pending. Windows and a physical analog loopback remain unverified.
 
 ## Decisions
 - Keep 48 kHz stereo signal generation and the fail-closed UM2 route on fermi.

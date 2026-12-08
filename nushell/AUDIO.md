@@ -46,4 +46,6 @@ audio measure $capture.path --tone 1000
 
 `audio record` writes a new 16-bit PCM WAV and won't overwrite an existing file. The completed file is published atomically, so the destination filesystem must support hard links. To choose an input use an ALSA PCM name on Linux, an AVFoundation audio index on macOS, or a DirectShow audio device name on Windows. Recording and analysis require Python 3, FFmpeg, and ffprobe. macOS microphone permission may be required. Do not assume the input can take speaker-level voltages: use a compatible line-level input and keep phantom power off for loopback. Measure a direct loopback baseline before measuring the equipment under test.
 
+On Linux and macOS, cancel an in-progress recording with `job kill $capture.id`. This discards the incomplete WAV. Windows capture is time-limited, but cancellation and device behavior there have not been verified.
+
 Measurements are per channel. Full-scale hits do not prove analog clipping, and clipped analog signals needn't hit digital full scale. `--tone` estimates the frequency and unweighted THD+N of a steady single tone; trim off fades, silence, and transients before analysis. This is not an analyzer-grade measurement.
