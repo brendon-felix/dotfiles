@@ -34,6 +34,18 @@ def main [] {
         assert (try { audio record $limits | ignore; false } catch {|err| $err.msg | str contains 'Refusing to overwrite' })
         assert equal (audio measure $limits) $rails
 
+        let both = ($dir | path join 'both.wav')
+        fixture $both 'aevalsrc=if(eq(mod(n\,3)\,0)\,8388607/8388608\,if(eq(mod(n\,3)\,1)\,-1\,8388606/8388608)):s=48000:d=0.1' pcm_s24le
+        assert equal (audio measure $both | first | get full_scale_samples) 3200
+
+        let over = ($dir | path join 'over.wav')
+        fixture $over 'aevalsrc=1.25:s=48000:d=0.1' pcm_f32le
+        let over_result = (audio measure $over --tone 997 | first)
+        assert equal $over_result.full_scale_samples 4800
+        near $over_result.peak_dbfs 1.9382 0.00001
+        assert equal $over_result.fundamental_hz null
+        assert equal $over_result.thdn_db null
+
         let silence = ($dir | path join 'silence.wav')
         fixture $silence 'anullsrc=r=48000:cl=mono:d=0.25'
         let quiet = (audio measure $silence --tone 997 | first)
@@ -45,10 +57,12 @@ def main [] {
 
         let harmonic = ($dir | path join 'harmonic.wav')
         # Offset from the expected frequency and a DC offset; the harmonic is -40 dBc.
-        fixture $harmonic 'aevalsrc=0.03125+0.5*sin(2*PI*997.2*t)+0.005*sin(4*PI*997.2*t):s=48000:d=1' pcm_f32le
-        let fit = (audio measure $harmonic --tone 997 | first)
-        near $fit.fundamental_hz 997.2 0.005
-        near $fit.thdn_db (-40.0) 0.04
+        fixture $harmonic 'aevalsrc=0.03125+0.5*sin(2*PI*997.2*t)+0.005*sin(4*PI*997.2*t)|0.5*cos(2*PI*996.6*t)+0.01*sin(4*PI*996.6*t):s=48000:d=1:c=stereo' pcm_f32le
+        let fit = (audio measure $harmonic --tone 997)
+        near $fit.0.fundamental_hz 997.2 0.005
+        near $fit.0.thdn_db (-40.0) 0.04
+        near $fit.1.fundamental_hz 996.6 0.005
+        near $fit.1.thdn_db (-33.9794) 0.04
         let wrong = (audio measure $harmonic --tone 1800 | first)
         assert equal $wrong.fundamental_hz null
         assert equal $wrong.thdn_db null

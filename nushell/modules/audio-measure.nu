@@ -1,27 +1,15 @@
-const audio_measure_helper = path self audio-measure.py
+export use audio-analysis.nu 'audio measure'
 
-def 'audio python' [] {
-    if $nu.os-info.name == windows {
-        if not (which py | is-empty) { return [py -3] }
-        if not (which python | is-empty) { return [python] }
-    } else if not (which python3 | is-empty) { return [python3] }
-    error make {msg: 'Install Python 3 and put it on PATH.'}
-}
-
-def 'audio executable' [name: string] {
-    let exe = (which $name | where type == external | get --optional 0.path)
-    if $exe == null { error make {msg: $"Install ($name) and put it on PATH."} }
-    $exe
-}
+const capture_worker = path self audio-capture-worker.nu
 
 # Record to a new 16-bit PCM WAV in a background job. The final path appears only on success.
 export def 'audio record' [
     path: string # New .wav path in an existing directory
     length: duration = 3sec # Positive capture duration, at most one hour
-    --input: string # ALSA PCM, AVFoundation audio index/name, or DirectShow audio name
+    --input: string # ALSA PCM or AVFoundation audio index/name
 ] {
-    if $length <= 0ns or $length > 1hr {
-        error make {msg: 'Recording length must be positive and at most one hour.'}
+    if $length < 125us or $length > 1hr {
+        error make {msg: 'Recording length must be between 125 microseconds and one hour.'}
     }
     if $input != null and ($input | str trim | is-empty) {
         error make {msg: '--input cannot be empty.'}
@@ -38,8 +26,12 @@ export def 'audio record' [
     }
 
     let os = $nu.os-info.name
-    let ffmpeg = (audio executable ffmpeg)
-    let python = (audio python)
+    if $os not-in [linux macos] {
+        error make {msg: 'Managed audio recording requires Linux or macOS.'}
+    }
+    if (which socat | is-empty) { error make {msg: 'Install socat for capture job supervision.'} }
+    let ffmpeg = (which ffmpeg | where type == external | get --optional 0.path)
+    if $ffmpeg == null { error make {msg: 'Install FFmpeg and put it on PATH.'} }
     let args = match $os {
         linux => {
             let um2 = 'hw:CARD=CODEC,DEV=0'
@@ -65,41 +57,17 @@ export def 'audio record' [
             }
             [$ffmpeg -f avfoundation -i $"none:($device)"]
         }
-        windows => {
-            if $input == null { error make {msg: 'Windows requires --input with a DirectShow audio device name.'} }
-            if ($input | str contains ':') {
-                error make {msg: 'Pass only the DirectShow audio device name (without an additional video selector).'}
-            }
-            [$ffmpeg -f dshow -i $"audio=($input)"]
-        }
-        _ => { error make {msg: 'Audio recording is supported on Linux, macOS, and Windows.'} }
     }
-    let seconds = ($length | into int) / 1_000_000_000
-    # FFmpeg's duration has microsecond resolution. Avoid an empty output by rejecting tiny values.
-    if $seconds < 0.000125 { error make {msg: 'Recording length must be at least 125 microseconds.'} }
+    let request = ({path: $output, args: $args, seconds: (($length | into int) / 1_000_000_000 | into string), timeout_ns: ($length + 10sec | into int)} | to json --raw)
+    # socat EXEC launches directly (no shell); quote the two fixed paths for its argv parser.
+    let nu_exe = ($nu.current-exe | str replace --all '\' '\\' | str replace --all '"' '\"')
+    let worker = ($capture_worker | str replace --all '\' '\\' | str replace --all '"' '\"')
+    let target = $"EXEC:\"($nu_exe)\" -n \"($worker)\",setsid,pipes"
     let id = (job spawn --auto-kill --description $"audio record ($output)" {
-        run-external ...$python $audio_measure_helper record ($nu.pid | into string) $output ($seconds | into string) ...$args
+        with-env {NU_AUDIO_CAPTURE_REQUEST: $request} {
+            generate {|tick = 0| sleep 100ms; {out: '', next: $tick} } | to text
+            | ^socat -t 5 - $target
+        }
     })
     {id: $id, path: $output}
-}
-
-# Measure sample levels on each channel of the first audio stream in a local file.
-# Zero amplitude is null (-infinity dBFS). Full-scale sample hits do not prove analog clipping.
-export def 'audio measure' [
-    path: string # Local audio file (PCM WAV recommended)
-    --tone: float # Expected steady single-tone frequency in Hz; adds a rough THD+N estimate
-] {
-    if $tone != null and not ($tone > 0 and $tone < 1_000_000) {
-        error make {msg: 'Expected tone frequency must be positive and finite.'}
-    }
-    let input = ($path | path expand --strict)
-    if ($input | path type) != file { error make {msg: 'Pass a local audio file.'} }
-    let python = (audio python)
-    let ffmpeg = (audio executable ffmpeg)
-    let ffprobe = (audio executable ffprobe)
-    let result = (run-external ...$python $audio_measure_helper measure $input $ffmpeg $ffprobe ($tone | default '' | into string) | complete)
-    if $result.exit_code != 0 {
-        error make {msg: ($result.stderr | str trim)}
-    }
-    $result.stdout | from json
 }

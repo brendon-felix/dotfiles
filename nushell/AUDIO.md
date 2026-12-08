@@ -1,6 +1,6 @@
 # Audio bench commands
 
-The commands are loaded by `nushell/modules/mod.nu`. Playback uses one mpv background job per Nushell session. `audio pause`, `audio play` (without a source), `audio status`, and `audio stop` control that job. A bench signal replaces the music queue, and `audio volume` only changes music volume. A recording is a separate job.
+The commands are loaded by `nushell/modules/mod.nu`. The orchestration and tests are Nushell. On Linux and macOS, playback uses mpv and `socat` (a local Unix-socket transport); audio capture uses FFmpeg and `socat`. Playback uses one mpv background job per Nushell session. `audio pause`, `audio play` (without a source), `audio status`, and `audio stop` control that job. A bench signal replaces the music queue, and `audio volume` only changes music volume. A recording is a separate job.
 
 ## Generate signals
 
@@ -46,8 +46,8 @@ audio measure $capture.path
 audio measure $capture.path --tone 1000
 ```
 
-`audio record` writes a new 16-bit PCM WAV and won't overwrite an existing file. The completed file is published atomically, so the destination filesystem must support hard links. To choose an input use an ALSA PCM name on Linux, an AVFoundation audio index on macOS, or a DirectShow audio device name on Windows. Recording and analysis require Python 3, FFmpeg, and ffprobe. macOS microphone permission may be required. Do not assume the input can take speaker-level voltages: use a compatible line-level input and keep phantom power off for loopback. Measure a direct loopback baseline before measuring the equipment under test.
+`audio record` writes a new 16-bit PCM WAV and won't overwrite an existing file. The completed file is published atomically, so the destination filesystem must support hard links. To choose an input use an ALSA PCM name on Linux or an AVFoundation audio index on macOS. File analysis uses FFmpeg and ffprobe. It does not need a player or capture device. macOS microphone permission may be required. Do not assume the input can take speaker-level voltages: use a compatible line-level input and keep phantom power off for loopback. Measure a direct loopback baseline before measuring the equipment under test.
 
-On Linux and macOS, cancel an in-progress recording with `job kill $capture.id`. This discards the incomplete WAV. Windows capture is time-limited, but cancellation and device behavior there have not been verified.
+Cancel an in-progress recording with `job kill $capture.id` to discard the incomplete WAV. Managed playback and capture are not available on Windows; `audio measure` only needs FFmpeg and ffprobe and does not use Unix sockets.
 
 Measurements are per channel. Full-scale hits do not prove analog clipping, and clipped analog signals needn't hit digital full scale. `--tone` estimates the frequency and unweighted THD+N of a steady single tone; trim off fades, silence, and transients before analysis. This is not an analyzer-grade measurement.

@@ -10,7 +10,7 @@ Add repeatable bench signals, channel/polarity controls, calibration, capture, m
 - [x] Tested Unix capture cancellation on fermi and ran all three audio checks on fermi and Turing. Verified UM2 ALSA PCM status and Turing's CoreAudio output resolution.
 
 ## Next
-- No implementation work pending. Windows and a physical analog loopback remain unverified.
+- Physical analog loopback remains unverified. Native Windows playback and capture are not implemented after the Nushell-only migration.
 
 ## Decisions
 - Keep 48 kHz stereo signal generation and the fail-closed UM2 route on fermi.

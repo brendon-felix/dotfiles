@@ -1,85 +1,18 @@
 use audio-signal.nu *
 
-# mpv's IPC can run commands. Use a private socket (Unix) or a unique local
-# named pipe (Windows), never a network listener or a shared, predictable socket.
-const unix_ipc = '
-import json, socket, sys
-
-endpoint, request = sys.argv[1:]
-with socket.socket(socket.AF_UNIX) as sock:
-    sock.settimeout(2)
-    sock.connect(endpoint)
-    sock.sendall(request.encode() + b"\n")
-    for line in sock.makefile("rb"):
-        if json.loads(line).get("request_id") == 1:
-            sys.stdout.buffer.write(line)
-            break
-'
-
-# Keep mpv tied to the Nushell process even if sudo/runuser would outlive it.
-# mpv exits when its additional IPC connection on fd 0 closes.
-const unix_player = '
-import os, shutil, subprocess, sys
-
-parent, directory, *argv = sys.argv[1:]
-read_fd, write_fd = os.pipe()
-try:
-    with os.fdopen(read_fd, "rb") as lifetime:
-        player = subprocess.Popen(argv, stdin=lifetime)
-    while os.getppid() == int(parent):
-        try:
-            sys.exit(player.wait(timeout=0.25))
-        except subprocess.TimeoutExpired:
-            pass
-finally:
-    os.close(write_fd)
-    shutil.rmtree(directory, ignore_errors=True)
-'
-
-const windows_ipc = '
-$ErrorActionPreference = "Stop"
-$utf8 = [Text.UTF8Encoding]::new($false)
-[Console]::OutputEncoding = $utf8
-$pipe = [IO.Pipes.NamedPipeClientStream]::new(".", $env:NU_AUDIO_PIPE, [IO.Pipes.PipeDirection]::InOut)
-try {
-    $pipe.Connect(100)
-    $bytes = $utf8.GetBytes($env:NU_AUDIO_REQUEST + [char]10)
-    $pipe.Write($bytes, 0, $bytes.Length)
-    $reader = [IO.StreamReader]::new($pipe, $utf8)
-    while ($true) {
-        $read = $reader.ReadLineAsync()
-        if (!$read.Wait(2000)) { throw "Timed out waiting for mpv" }
-        $line = $read.Result
-        if ($null -eq $line) { break }
-        if (($line | ConvertFrom-Json).request_id -eq 1) {
-            [Console]::WriteLine($line)
-            break
-        }
-    }
-} finally {
-    $pipe.Dispose()
-}
-'
-
+# mpv IPC can execute commands, so use a private Unix socket, never TCP.
+# socat only transports bytes; Nushell constructs and parses the JSON protocol.
 def 'audio ipc' [endpoint: string, command: list<any>] {
     let request = ({command: $command, request_id: 1} | to json --raw)
-    let result = if $nu.os-info.name == windows {
-        # Windows PowerShell expects UTF-16LE. This fixed script contains only ASCII.
-        let script = ($windows_ipc | split chars | each {|c| $c | into binary | bytes add --end 0x[00] } | bytes collect | encode base64)
-        with-env {NU_AUDIO_PIPE: $endpoint, NU_AUDIO_REQUEST: $request} {
-            ^powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand $script | complete
-        }
-    } else {
-        ^python3 -c $unix_ipc $endpoint $request | complete
-    }
-    if $result.exit_code != 0 {
-        error make {msg: $"Could not contact mpv: ($result.stderr | str trim)"}
-    }
-    if ($result.stdout | is-empty) {
+    let replies = ($request + "\n" | ^socat -t 2 -T 2 - $"UNIX-CONNECT:($endpoint)" e> /dev/null
+        | lines | each {|line| $line | from json }
+        | where {|event| $event.request_id? == 1 }
+        | take 1 | collect)
+    let reply = ($replies | get --optional 0)
+    if $reply == null {
         if $command.0 == quit { return }
-        error make {msg: 'mpv closed the connection without a reply.'}
+        error make {msg: 'No reply from the local mpv socket.'}
     }
-    let reply = ($result.stdout | from json)
     if $reply.error != success {
         error make {msg: $"mpv ($command.0): ($reply.error)"}
     }
@@ -108,11 +41,11 @@ def --env 'audio start' [mode: string = music] {
         error make {msg: 'Install mpv and put it on PATH (for example, brew install mpv).'}
     }
     let os = $nu.os-info.name
-    if $os not-in [linux macos windows] {
-        error make {msg: 'Audio playback is supported on Linux, macOS, and Windows.'}
+    if $os not-in [linux macos] {
+        error make {msg: 'Managed audio playback requires Unix sockets (Linux or macOS).'}
     }
-    if $os != windows and (which python3 | is-empty) {
-        error make {msg: 'Install Python 3 for local mpv controls.'}
+    if (which socat | is-empty) {
+        error make {msg: 'Install socat for the local mpv socket (for example, brew install socat).'}
     }
 
     let device = if $os == linux and ((^hostname -s | str trim) == fermi) {
@@ -128,37 +61,37 @@ def --env 'audio start' [mode: string = music] {
             [sudo -n runuser -u (^id -un | str trim) -g audio -- ...$player]
         }
     }
-    let dir = if $os == windows { null } else { mktemp -d -p /tmp 'nu-audio.XXXXXXXX' }
-    let endpoint = if $os == windows { random uuid } else { $dir | path join 'ipc' }
-    let address = if $os == windows { '\\.\pipe\nu-audio-' + $endpoint } else { $endpoint }
-    let client = if $os == windows { 'nu-audio-' + $endpoint } else { $endpoint }
+    let dir = (mktemp -d -p /tmp 'nu-audio.XXXXXXXX')
+    let endpoint = ($dir | path join 'ipc')
     let volume = if $mode == bench { 100 } else { $env.NU_AUDIO_MUSIC_VOLUME? | default 31.6227766 }
     let args = [--no-config --idle=yes --no-video --no-ytdl --no-input-terminal
         --msg-level=all=error $"--volume=($volume)" --volume-max=100
-        $"--input-ipc-server=($address)" ...$device]
+        $"--input-ipc-server=($endpoint)" --input-ipc-client=fd://0 ...$device]
     let id = job spawn --auto-kill --description 'audio player (mpv)' {
-        if $os == windows {
-            run-external ...$launcher ...$args
-        } else {
-            ^python3 -c $unix_player $nu.pid $dir ...$launcher ...$args --input-ipc-client=fd://0
-        }
+        # to text streams bytes to fd 0. mpv quits when Nu closes that pipe,
+        # including on shell exit; blank lines keep the pipe checked without commands.
+        try {
+            generate {|tick = 0| sleep 250ms; {out: '', next: $tick} } | to text
+            | run-external ...$launcher ...$args
+        } catch {|err| print --stderr $err.msg }
+        rm --recursive --force $dir
     }
     # Allow for cold launches, but wait only for IPC, not for a track to load.
     let deadline = (date now) + 5sec
     loop {
         if (date now) >= $deadline or not (audio job running $id) { break }
-        if $os == windows or ($endpoint | path exists) {
-            let ready = (try { audio ipc $client [get_property volume] | ignore; true } catch { false })
+        if ($endpoint | path exists) {
+            let ready = (try { audio ipc $endpoint [get_property volume] | ignore; true } catch { false })
             if $ready {
-                $env.NU_AUDIO_PLAYER = {id: $id, endpoint: $client, mode: $mode}
+                $env.NU_AUDIO_PLAYER = {id: $id, endpoint: $endpoint, dir: $dir, mode: $mode}
                 return
             }
         }
         sleep 50ms
     }
     if (audio job running $id) { job kill $id }
-    if $dir != null { rm --recursive --force $dir }
-    error make {msg: 'mpv did not start. Check the mpv error above and audio device access.'}
+    rm --recursive --force $dir
+    error make {msg: 'mpv did not start. Check audio device access and the mpv error above.'}
 }
 
 def 'audio input' [source: string] {
@@ -386,6 +319,7 @@ export def --env 'audio stop' [] {
         }
         if (audio job running $player.id) { job kill $player.id }
     }
+    rm --recursive --force $player.dir
     hide-env NU_AUDIO_PLAYER
 }
 
